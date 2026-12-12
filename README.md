@@ -6,7 +6,7 @@
 | Task ID | `T000062` |
 | Variant | Visual single-string word/nonword decision |
 | Version | `v0.1.0` |
-| Date Updated | 2026-07-12 |
+| Date Updated | 2026-12-13 |
 | PsyFlow Version | `0.2.0` |
 | PsychoPy Version | `2025.1.1` |
 | Modality | Behavioral |
@@ -16,7 +16,7 @@
 
 ## 1. Task Overview
 
-Participants classify each uppercase English letter string as a word (`F`) or nonword (`J`). The scored design separates high-frequency words, low-frequency words, and pronounceable pseudowords to estimate lexicality and word-frequency effects. Ratcliff, Gomez, and McKoon (2004) provide the primary single-string protocol; the English Lexicon Project supplies large-scale validation, and Meyer and Schvaneveldt (1971) provide historical provenance.
+Participants classify each uppercase English letter string as a word (`F`) or nonword (`J`). The task contrasts high-frequency words, low-frequency words and pseudowords. Ratcliff, Gomez, and McKoon (2004) provide the primary single-string protocol. The English Lexicon Project and Meyer and Schvaneveldt (1971) provide background on lexical decision.
 
 The release contains 30 high-frequency words, 30 low-frequency words, and 60 pseudowords. All scored items are unique, pseudoword donors are never presented, and practice items are disjoint from scored items.
 
@@ -44,11 +44,15 @@ The release contains 30 high-frequency words, 30 low-frequency words, and 60 pse
 
 ### Controller Logic
 
-The task is nonadaptive and has no custom controller. PsyFlow owns trial identity, phase timing, response capture, triggers, context, and persistence.
+The task is nonadaptive. PsyFlow provides trial IDs, phase timing, response capture, triggers and context. The entry point writes the final CSV.
 
 ### Other Logic
 
-`generate_trial_blocks()` validates the CSV pool, enforces donor/display disjointness, allocates every scored item once, balances lexicality and word frequency, and shuffles with stable independent seeds.
+`load_stimulus_pool()` checks identifiers, strings and donor/display separation. `generate_trial_blocks()` allocates every scored item once, rejects insufficient practice pools and uses the web version's seed derivation. With `plan_seed=62062` the two versions share the full 150-item sequence. Earlier desktop exports used a different shuffle and omitted practice rows. Compare runs by version and `item_id`.
+
+### Export and scoring
+
+The full CSV retains 30 practice and 120 scored rows, each with `subject_id`, `run_mode` and `plan_seed`. Filter for `is_practice=false` before analysis. A timeout counts as incorrect, leaves the key and RT empty, and skips keyed-error feedback. The latency contrast subtracts the high-frequency median from the low-frequency median using correct numeric RTs in seconds. Missing either median leaves the contrast undefined. Feedback displays milliseconds.
 
 ## 3. Configuration Summary
 
@@ -75,11 +79,11 @@ The task is nonadaptive and has no custom controller. PsyFlow owns trial identit
 |---|---|
 | High-frequency word | Zipf 5.24-6.29 in `wordfreq` 3.1.1 |
 | Low-frequency word | Zipf 2.22-3.85, recognizable dictionary word |
-| Pseudoword | Held-out donor with all vowels replaced; Zipf 0 |
+| Pseudoword | Vowel substitutions in held-out donors, Zipf 0 |
 | Display | Centered uppercase monospace white text |
 | Error feedback | Red Chinese equivalent of ERROR |
 
-The full pool is [assets/stimuli.csv](assets/stimuli.csv).
+The full pool is [assets/stimuli.csv](assets/stimuli.csv). An audit reproduced the ranges above using `wordfreq` 3.1.1 and `zipf_frequency(string, "en")`. A zero estimate does not establish nonword status. Item PW038 preserves the initial `qu` of `queen` in `quiun`. Pronounceability and familiarity require participant testing. Mean lengths are 4.87 letters for high-frequency words, 5.60 for low-frequency words and 5.93 for scored pseudowords. Length may contribute to the latency contrasts.
 
 ### d. Timing
 
@@ -111,11 +115,11 @@ python main.py sim --config config/config_scripted_sim.yaml
 python main.py sim --config config/config_sampler_sim.yaml
 ```
 
-QA uses runtime timing scaling while preserving canonical values. Simulation profiles use explicit 1:10 timing because they test state and response semantics rather than psychophysical latency.
+The human entry point rejects diagnostic configurations. QA uses runtime timing scaling and exports 11 rows. The scripted and sampler simulations use one tenth of the usual phase durations and export 9 and 16 rows respectively. These counts include practice.
 
 ## 4. Methods (for academic publication)
 
-Participants completed a visual lexical decision task implemented in PsychoPy and PsyFlow. After a 500 ms fixation, a single uppercase English letter string appeared centrally until response or for a maximum of 2000 ms. Participants pressed F for English words and J for nonwords. Incorrect keyed responses were followed by a 750 ms error message, and trials ended with a 150 ms blank interval. A 30-trial practice block preceded four scored blocks of 30 trials. Each scored block contained 15 words and 15 pronounceable pseudowords; high- and low-frequency word counts alternated 8/7 across blocks. Primary outcomes were accuracy, median correct RT by condition, and the low-frequency-minus-high-frequency RT effect.
+Participants completed a visual lexical decision task implemented in PsychoPy and PsyFlow. After a 500 ms fixation, a single uppercase English letter string appeared centrally until response or for a maximum of 2000 ms. Participants pressed F for English words and J for nonwords. Incorrect keyed responses were followed by a 750 ms error message, and trials ended with a 150 ms blank interval. A 30-trial practice block preceded four scored blocks of 30 trials. Each scored block contained 15 words and 15 pseudowords. High- and low-frequency word counts alternated 8/7 across blocks. Primary outcomes were accuracy, median correct RT by condition, and the low-frequency-minus-high-frequency RT effect.
 
 The 30-trial block structure, equal word/nonword ratio, practice block, error-feedback duration, ITI, and vowel-replacement pseudoword method follow Ratcliff et al. (2004). Four scored blocks replace the source experiment's 50 blocks; the reported 2000 ms upper RT analysis cutoff is used as the response deadline; F/J replace `/`/`z`; and fixation duration and uppercase display are documented inferred details.
 

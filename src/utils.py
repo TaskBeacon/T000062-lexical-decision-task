@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import csv
-import hashlib
 import random
 from pathlib import Path
 from statistics import median
@@ -57,8 +56,11 @@ class TrialPlan(str):
 
 
 def _stable_seed(base_seed: int, *parts: object) -> int:
-    payload = "|".join([str(base_seed), *(str(part) for part in parts)])
-    return int.from_bytes(hashlib.blake2b(payload.encode("utf-8"), digest_size=8).digest(), "big")
+    """Match the web port's 32-bit seed derivation for ASCII schedule labels."""
+    value = base_seed & 0xFFFFFFFF
+    for char in "|".join(map(str, parts)):
+        value = ((value ^ ord(char)) * 16777619) & 0xFFFFFFFF
+    return value
 
 
 def load_stimulus_pool(path: str | Path) -> list[dict[str, Any]]:
@@ -106,13 +108,14 @@ def generate_trial_blocks(
     practice_rows = [row for row in pool if bool(row["is_practice"])]
     practice_words = [row for row in practice_rows if row["lexicality"] == "word"]
     practice_nonwords = [row for row in practice_rows if row["lexicality"] == "nonword"]
-    rng = random.Random(_stable_seed(seed, "lexical", "practice"))
-    rng.shuffle(practice_words)
-    rng.shuffle(practice_nonwords)
+    random.Random(_stable_seed(seed, "lexical", "practice", "word")).shuffle(practice_words)
+    random.Random(_stable_seed(seed, "lexical", "practice", "nonword")).shuffle(practice_nonwords)
     word_count = int(practice_trials) // 2
     nonword_count = int(practice_trials) - word_count
+    if practice_trials < 0 or word_count > len(practice_words) or nonword_count > len(practice_nonwords):
+        raise ValueError("Insufficient practice items or invalid practice count")
     selected_practice = practice_words[:word_count] + practice_nonwords[:nonword_count]
-    rng.shuffle(selected_practice)
+    random.Random(_stable_seed(seed, "lexical", "practice", "order")).shuffle(selected_practice)
     practice = _plans_from_rows(selected_practice, True)
 
     by_condition = {

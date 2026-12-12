@@ -79,6 +79,8 @@ def _ms(value: float | None) -> str:
 def run(options: TaskRunOptions) -> None:
     task_root = Path(__file__).resolve().parent
     cfg = load_config(str(options.config_path))
+    if options.mode == "human" and ("qa" in cfg["raw"] or "sim" in cfg["raw"]):
+        raise ValueError("Human runs cannot use diagnostic configs")
     task_cfg = dict(cfg["task_config"])
     output_dir: Path | None = None
     runtime_scope = nullcontext()
@@ -114,6 +116,7 @@ def run(options: TaskRunOptions) -> None:
         win, kb = initialize_exp(settings)
         stim_bank = StimBank(win, cfg["stim_config"]).preload_all()
         settings.save_to_json()
+        all_data: list[dict[str, Any]] = []
 
         pool = load_stimulus_pool(task_root / str(settings.stimuli_file))
         practice_plans, scored_blocks = generate_trial_blocks(
@@ -132,7 +135,6 @@ def run(options: TaskRunOptions) -> None:
             StimUnit("practice_intro", win, kb, runtime=trigger_runtime).add_stim(
                 stim_bank.get("practice_intro")
             ).wait_and_continue()
-            practice_data: list[dict[str, Any]] = []
             _execute_block(
                 block_id="practice",
                 block_idx=-1,
@@ -142,10 +144,9 @@ def run(options: TaskRunOptions) -> None:
                 kb=kb,
                 stim_bank=stim_bank,
                 trigger_runtime=trigger_runtime,
-                sink=practice_data,
+                sink=all_data,
             )
 
-        all_data: list[dict[str, Any]] = []
         for block_idx, plans in enumerate(scored_blocks):
             if options.mode == "human":
                 count_down(win, 3, color="white")
@@ -186,6 +187,8 @@ def run(options: TaskRunOptions) -> None:
         ).wait_and_continue(terminate=True)
         trigger_runtime.send(settings.triggers.get("experiment_end"))
 
+        for row in all_data:
+            row.update(subject_id=subject_data["subject_id"], run_mode=options.mode, plan_seed=int(settings.plan_seed))
         pd.DataFrame(all_data).to_csv(settings.res_file, index=False)
         trigger_runtime.close()
         core.quit()
